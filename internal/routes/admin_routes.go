@@ -11,7 +11,7 @@ import (
 func SetupAdminRoutes(api fiber.Router, adminCtrl *admin_controller.AdminController) {
 	adminGroup := api.Group("/admin")
 	
-	// 👇 PUBLIC ROUTE: Unprotected so staff can actually log in!
+	//  PUBLIC ROUTE: Unprotected so staff can actually log in!
 	adminGroup.Post("/login", adminCtrl.AdminLogin)
 
 	// WebSocket endpoint for admin live broadcasts
@@ -106,7 +106,7 @@ func SetupAdminRoutes(api fiber.Router, adminCtrl *admin_controller.AdminControl
 	// ==========================================
 	adminGroup.Post("/profile/avatar", adminCtrl.UpdateAdminAvatar)
 	adminGroup.Put("/profile", adminCtrl.UpdateAdminProfileDetails)
-}
+}	
 
 
 

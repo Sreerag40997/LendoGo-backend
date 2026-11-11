@@ -12,7 +12,7 @@ func SetupFeedbackRoutes(api fiber.Router, feedbackCtrl *feedback_controller.Fee
 	feedbackGroup := api.Group("/feedback")
 
 	// ==========================================
-	// 🟢 PROTECTED USER ROUTES
+	//  PROTECTED USER ROUTES
 	// ==========================================
 	feedbackGroup.Post(
 		"/", 
@@ -22,7 +22,7 @@ func SetupFeedbackRoutes(api fiber.Router, feedbackCtrl *feedback_controller.Fee
 	)
 
 	// ==========================================
-	// 🔴 PROTECTED ADMIN ROUTES
+	//  PROTECTED ADMIN ROUTES
 	// ==========================================
 	adminFeedbackGroup := feedbackGroup.Group("/admin")
 	adminFeedbackGroup.Use(middlewares.Protected(), middlewares.AdminOnly())

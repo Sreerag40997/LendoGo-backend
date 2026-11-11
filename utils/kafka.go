@@ -15,10 +15,11 @@ type KafkaProducer struct {
 func NewKafkaProducer(brokerURL string) *KafkaProducer {
 	return &KafkaProducer{
 		Writer: &kafka.Writer{
-			Addr:         kafka.TCP(brokerURL),
-			Balancer:     &kafka.LeastBytes{},
-			WriteTimeout: 10 * time.Second,
-			Async:        false,
+			Addr:                   kafka.TCP(brokerURL),
+			Balancer:               &kafka.LeastBytes{},
+			WriteTimeout:           10 * time.Second,
+			Async:                  false,
+			AllowAutoTopicCreation: true,
 		},
 	}
 }
