@@ -1,9 +1,10 @@
 package auth_controller
 
 import (
-	"time" 
+	"time"
 	"strings"
 	"github.com/gofiber/fiber/v2"
+	"lendogo-backend/config"
 	"lendogo-backend/structures/dto"
 )
 
@@ -42,7 +43,7 @@ func (c *AuthController) Login(ctx *fiber.Ctx) error {
 	cookie.Value = res.Token
 	cookie.Expires = time.Now().Add(24 * time.Hour) // Should match your JWT expiration
 	cookie.HTTPOnly = true  // JavaScript CANNOT read this (Protects against XSS)
-	cookie.Secure = false   // IMPORTANT: Keep 'false' for localhost HTTP. Change to 'true' in Production (HTTPS)
+	cookie.Secure = config.GetEnv("COOKIE_SECURE", "false") == "true"
 	cookie.SameSite = "lax" // Protects against CSRF attacks
 	cookie.Path = "/"       // CRITICAL: Ensure the cookie applies to the whole API
 

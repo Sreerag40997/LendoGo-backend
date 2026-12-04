@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"time"
 
 	"github.com/segmentio/kafka-go"
 	"github.com/google/uuid"
@@ -39,7 +40,11 @@ func (c *PaymentConsumer) Start(ctx context.Context) {
 	for {
 		msg, err := c.Reader.ReadMessage(ctx)
 		if err != nil {
+			if ctx.Err() != nil {
+				return
+			}
 			log.Printf("❌ Kafka Consumer Error: %v", err)
+			time.Sleep(2 * time.Second)
 			continue
 		}
 
@@ -72,20 +77,24 @@ func (c *PaymentConsumer) Start(ctx context.Context) {
 		// ==========================================
 		case "PAYMENT_SUCCESS":
 			fmt.Println("✅ [KAFKA EVENT] -> PAYMENT_SUCCESS")
-			
-			data := envelope["data"].(map[string]interface{})
+
+			data, ok := envelope["data"].(map[string]interface{})
+			if !ok {
+				log.Println("❌ PAYMENT_SUCCESS missing valid 'data' object")
+				continue
+			}
 			userIDStr := fmt.Sprintf("%v", data["user_id"])
-			scheduleIDStr := fmt.Sprintf("%v", data["schedule_id"])
+			scheduleIDStr, _ := data["schedule_id"].(string)
 			amount := data["amount"]
 
-			fmt.Printf("💸 Processing EMI Payment for Schedule %v\n", scheduleIDStr)
-
-			// Step A: Update the EMI Schedule row to 'Paid'
-			err := c.LoanService.MarkEMIPaid(context.Background(), scheduleIDStr)
-			if err != nil {
-				log.Printf("❌ Failed to update EMI status: %v", err)
-			} else {
-				fmt.Println("✅ EMI marked as PAID in database!")
+			// Step A: Update specific EMI Schedule row if a schedule_id was supplied
+			if scheduleIDStr != "" {
+				fmt.Printf("💸 Processing EMI Payment for Schedule %v\n", scheduleIDStr)
+				if err := c.LoanService.MarkEMIPaid(context.Background(), scheduleIDStr); err != nil {
+					log.Printf("❌ Failed to update EMI status: %v", err)
+				} else {
+					fmt.Println("✅ EMI marked as PAID in database!")
+				}
 			}
 
 			// Step B: Push In-App Notification
@@ -99,8 +108,12 @@ func (c *PaymentConsumer) Start(ctx context.Context) {
 		// ==========================================
 		case "LOAN_DEFAULTED":
 			fmt.Println("⚠️ [KAFKA EVENT] -> LOAN_DEFAULTED")
-			
-			data := envelope["data"].(map[string]interface{})
+
+			data, ok := envelope["data"].(map[string]interface{})
+			if !ok {
+				log.Println("❌ LOAN_DEFAULTED missing valid 'data' object")
+				continue
+			}
 			userIDStr := fmt.Sprintf("%v", data["user_id"])
 			loanIDStr := fmt.Sprintf("%v", data["loan_id"])
 

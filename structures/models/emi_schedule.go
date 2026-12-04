@@ -15,7 +15,8 @@ type EMISchedule struct {
 	EMI           float64   `gorm:"not null"`
 	PrincipalPart float64   `gorm:"not null"`
 	InterestPart  float64   `gorm:"not null"`
-	Status        string    `gorm:"type:varchar(20);default:'PENDING'"` 
+	Status        string     `gorm:"type:varchar(20);default:'PENDING'"`
+	PaidDate      *time.Time `gorm:"default:null" json:"paid_date,omitempty"`
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
 }

@@ -1,8 +1,11 @@
 package admin_controller
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
+	"log"
 	"os"
 	"time"
 	"github.com/gofiber/fiber/v2"
@@ -22,12 +25,13 @@ import (
 
 // AdminController structure handles administrative HTTP requests.
 type AdminController struct {
-	adminService services.AdminService 
+	adminService services.AdminService
+	producer     *utils.KafkaProducer
 }
 
 // NewAdminController initializes a new AdminController.
-func NewAdminController(as services.AdminService) *AdminController {
-	return &AdminController{adminService: as}
+func NewAdminController(as services.AdminService, producer *utils.KafkaProducer) *AdminController {
+	return &AdminController{adminService: as, producer: producer}
 }
 
 func getActor(ctx *fiber.Ctx) (uuid.UUID, string) {
@@ -519,25 +523,74 @@ func (c *AdminController) UpdateApplicationStatus(ctx *fiber.Ctx) error {
 	}
 
 	if payload.Status == "DISBURSED" {
+		var disbursedLoan models.LoanApplication
+		alreadyDisbursed := false
+
 		err := database.DB.Transaction(func(tx *gorm.DB) error {
-			// ... (Your existing disbursement transaction logic) ...
 			var loan models.LoanApplication
-			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", id).First(&loan).Error; err != nil { return err }
-			if loan.ApplicationStatus == "DISBURSED" { return nil }
-			
+			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", id).First(&loan).Error; err != nil {
+				return err
+			}
+			if loan.ApplicationStatus == "DISBURSED" {
+				alreadyDisbursed = true
+				return nil
+			}
+
 			var sysWallet models.SystemWallet
-			tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("wallet_name = ?", "capital_disbursement").First(&sysWallet)
-			tx.Model(&sysWallet).UpdateColumn("balance", gorm.Expr("balance - ?", loan.PrincipalAmount))
+			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("wallet_name = ?", "capital_disbursement").First(&sysWallet).Error; err != nil {
+				return err
+			}
+			if sysWallet.Balance < loan.PrincipalAmount {
+				return errors.New("insufficient system capital to disburse this loan")
+			}
+			if err := tx.Model(&sysWallet).UpdateColumn("balance", gorm.Expr("balance - ?", loan.PrincipalAmount)).Error; err != nil {
+				return err
+			}
 
 			var userWallet models.UserWallet
-			tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("user_id = ?", loan.UserID).FirstOrCreate(&userWallet, models.UserWallet{UserID: loan.UserID, Balance: 0})
-			tx.Model(&userWallet).UpdateColumn("balance", gorm.Expr("balance + ?", loan.PrincipalAmount))
-			
+			res := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("user_id = ?", loan.UserID).Limit(1).Find(&userWallet)
+			if res.Error != nil {
+				return res.Error
+			}
+			if res.RowsAffected == 0 {
+				userWallet = models.UserWallet{UserID: loan.UserID, Balance: 0}
+				if err := tx.Create(&userWallet).Error; err != nil {
+					return err
+				}
+			}
+			if err := tx.Model(&userWallet).UpdateColumn("balance", gorm.Expr("balance + ?", loan.PrincipalAmount)).Error; err != nil {
+				return err
+			}
+
+			ledger := models.LedgerEntry{
+				WalletID:        userWallet.ID,
+				Amount:          loan.PrincipalAmount,
+				TransactionType: "CREDIT_LOAN_DISBURSEMENT",
+				ReferenceID:     loan.ID.String(),
+			}
+			if err := tx.Create(&ledger).Error; err != nil {
+				return err
+			}
+
+			disbursedLoan = loan
 			return tx.Model(&loan).UpdateColumn("application_status", "DISBURSED").Error
 		})
 
 		if err != nil {
 			return ctx.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
+		}
+
+		if !alreadyDisbursed && c.producer != nil {
+			evtPayload := map[string]interface{}{
+				"loan_id":   disbursedLoan.ID.String(),
+				"user_id":   disbursedLoan.UserID.String(),
+				"amount":    disbursedLoan.PrincipalAmount,
+				"status":    "DISBURSED",
+				"timestamp": time.Now().Unix(),
+			}
+			if kafkaErr := c.producer.PublishEvent(context.Background(), "telemetry.loans", "LOAN_DISBURSED", evtPayload); kafkaErr != nil {
+				log.Printf("KAFKA ERROR: Failed to publish loan disbursal event: %v", kafkaErr)
+			}
 		}
 
 		// 🔴 WEBSOCKET BROADCAST FOR DISBURSEMENT

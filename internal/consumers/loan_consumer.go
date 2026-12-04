@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"time"
 
 	"github.com/segmentio/kafka-go"
 	"github.com/google/uuid"
@@ -39,7 +40,11 @@ func (c *LoanConsumer) Start(ctx context.Context) {
 	for {
 		msg, err := c.Reader.ReadMessage(ctx)
 		if err != nil {
+			if ctx.Err() != nil {
+				return
+			}
 			log.Printf("❌ Kafka Consumer Error: %v", err)
+			time.Sleep(2 * time.Second)
 			continue
 		}
 
@@ -58,7 +63,11 @@ func (c *LoanConsumer) Start(ctx context.Context) {
 		case "LOAN_DISBURSED":
 			fmt.Println("✅ [KAFKA CAUGHT EVENT] -> LOAN_DISBURSED")
 
-			payload := envelope["data"].(map[string]interface{})
+			payload, ok := envelope["data"].(map[string]interface{})
+			if !ok {
+				log.Println("❌ LOAN_DISBURSED missing valid 'data' object")
+				continue
+			}
 			loanID := fmt.Sprintf("%v", payload["loan_id"])
 			userID := fmt.Sprintf("%v", payload["user_id"])
 			amount := payload["amount"]

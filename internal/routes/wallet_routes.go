@@ -9,15 +9,13 @@ import (
 func SetupWalletRoutes(api fiber.Router, controller *wallet_controller.WalletController) {
 	
 	// ==========================================
-	// 1. ADMIN WALLET ROUTES
+	// 1. ADMIN WALLET ROUTES (Protected + Admin/Staff Only)
 	// ==========================================
-	// (You can also wrap this in your AdminMiddleware if you haven't globally)
-	adminWalletGroup := api.Group("/admin/wallet")
+	adminWalletGroup := api.Group("/admin/wallet", middlewares.Protected(), middlewares.AdminOnly())
 
 	adminWalletGroup.Get("/balance", controller.GetSystemBalance)
 	adminWalletGroup.Post("/create-order", controller.CreateRazorpayOrder)
 	adminWalletGroup.Post("/verify-payment", controller.VerifyRazorpayPayment)
-	adminWalletGroup.Post("/cheat-fund", controller.DeveloperCheatFund)
 	adminWalletGroup.Post("/disburse", controller.DisburseFunds)
 
 	// ==========================================

@@ -48,7 +48,7 @@ func SetupApp(app *fiber.App) {
 	startCronJobs(businessServices)
 
 	// 4. Mount Routes 
-	setupRoutes(app, businessServices, repos)
+	setupRoutes(app, businessServices, repos, kafkaProducer)
 }
 
 // ==========================================
@@ -149,7 +149,7 @@ func startCronJobs(s Services) {
 	emiJob.Start()
 }
 
-func setupRoutes(app *fiber.App, s Services, r Repositories) {
+func setupRoutes(app *fiber.App, s Services, r Repositories, producer *utils.KafkaProducer) {
 	api := app.Group("/api")
 
 	// ==========================================
@@ -161,8 +161,8 @@ func setupRoutes(app *fiber.App, s Services, r Repositories) {
 	walletController := wallet_controller.NewWalletController(s.Wallet)
 	chatController := chat_controller.NewChatController(s.ChatHub)
 	profileController := user_profile_controller.NewUserProfileController(s.Profile)
-	paymentController := payment_controller.NewPaymentController(s.Payment, r.Payment)
-	adminController := admin_controller.NewAdminController(s.Admin)
+	paymentController := payment_controller.NewPaymentController(s.Payment, r.Payment, producer)
+	adminController := admin_controller.NewAdminController(s.Admin, producer)
 	careerController := career_controller.NewCareerController(s.Career)
 	configController := config_controller.NewConfigController(s.Config) 
 	notificationController := notification_controller.NewNotificationController(s.Notification)

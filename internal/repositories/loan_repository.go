@@ -160,14 +160,14 @@ func (r *loanRepositoryImpl) UpdateEMIStatus(emiID uuid.UUID, status string) err
 // KAFKA PAYMENT EVENT QUERIES (NEW)
 // ==========================================
 
-// MarkEMIPaid updates a specific EMI schedule row to 'Paid' and sets the payment date
+// MarkEMIPaid updates a specific EMI schedule row to 'PAID' and sets the payment date
 func (r *loanRepositoryImpl) MarkEMIPaid(ctx context.Context, scheduleID string) error {
 	return r.db.WithContext(ctx).
 		Model(&models.EMISchedule{}).
 		Where("id = ?", scheduleID).
 		Updates(map[string]interface{}{
-			"status":    "Paid",
-			"paid_date": time.Now(), // Assuming you have or will want a paid_date column
+			"status":    "PAID",
+			"paid_date": time.Now(),
 		}).Error
 }
 

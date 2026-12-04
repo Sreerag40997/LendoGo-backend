@@ -8,6 +8,7 @@ import (
 
 	"github.com/gofiber/fiber/v2"
 
+	"lendogo-backend/config"
 	"lendogo-backend/database"
 	"lendogo-backend/internal/services"
 	"lendogo-backend/structures/dto"
@@ -51,7 +52,6 @@ func (c *AuthController) SendOTP(ctx *fiber.Ctx) error {
 
 	return ctx.Status(fiber.StatusOK).JSON(fiber.Map{
 		"message": "OTP sent successfully",
-		"dev_otp": otp, // Leave this here so you can copy it straight from Postman while testing!
 	})
 }
 
@@ -116,8 +116,9 @@ func (c *AuthController) SetPassword(ctx *fiber.Ctx) error {
 		cookie.Value = loginRes.Token
 		cookie.Expires = time.Now().Add(24 * time.Hour)
 		cookie.HTTPOnly = true
-		cookie.Secure = false
+		cookie.Secure = config.GetEnv("COOKIE_SECURE", "false") == "true"
 		cookie.SameSite = "lax"
+		cookie.Path = "/"
 		ctx.Cookie(cookie)
 
 		return ctx.Status(fiber.StatusCreated).JSON(fiber.Map{

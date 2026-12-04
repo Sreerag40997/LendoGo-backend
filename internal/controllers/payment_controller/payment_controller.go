@@ -1,20 +1,26 @@
 package payment_controller
 
 import (
+	"context"
+	"log"
+	"time"
+
 	"github.com/gofiber/fiber/v2"
 	"github.com/google/uuid"
 
 	"lendogo-backend/internal/repositories"
 	"lendogo-backend/internal/services"
+	"lendogo-backend/utils"
 )
 
 type PaymentController struct {
 	paymentService services.PaymentService
 	paymentRepo    repositories.PaymentRepository
+	producer       *utils.KafkaProducer
 }
 
-func NewPaymentController(ps services.PaymentService, pr repositories.PaymentRepository) *PaymentController {
-	return &PaymentController{paymentService: ps, paymentRepo: pr}
+func NewPaymentController(ps services.PaymentService, pr repositories.PaymentRepository, producer *utils.KafkaProducer) *PaymentController {
+	return &PaymentController{paymentService: ps, paymentRepo: pr, producer: producer}
 }
 
 // CreateOrder is called when the user clicks "Confirm & Pay"
@@ -88,6 +94,19 @@ func (c *PaymentController) VerifyPayment(ctx *fiber.Ctx) error {
 	err = c.paymentRepo.ExecuteRepaymentTx(loanUUID, userID, req.AmountPaid, req.RazorpayPaymentID)
 	if err != nil {
 		return ctx.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Database update failed: " + err.Error()})
+	}
+
+	if c.producer != nil {
+		payload := map[string]interface{}{
+			"loan_id":    req.LoanID,
+			"user_id":    userID.String(),
+			"payment_id": req.RazorpayPaymentID,
+			"amount":     req.AmountPaid,
+			"timestamp":  time.Now().Unix(),
+		}
+		if kafkaErr := c.producer.PublishEvent(context.Background(), "telemetry.payments", "PAYMENT_SUCCESS", payload); kafkaErr != nil {
+			log.Printf("KAFKA ERROR: Failed to publish payment success event: %v", kafkaErr)
+		}
 	}
 
 	// 3. Success!

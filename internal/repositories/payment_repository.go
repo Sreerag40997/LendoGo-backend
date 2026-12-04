@@ -2,6 +2,7 @@ package repositories
 
 import (
 	"errors"
+	"time"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -52,10 +53,10 @@ func (r *paymentRepositoryImpl) ExecuteRepaymentTx(loanID uuid.UUID, userID uuid
 			return errors.New("loan not found")
 		}
 
-		// 4. Fetch and Lock all PENDING EMIs, ordered by oldest first
+		// 4. Fetch and Lock all unpaid (PENDING or OVERDUE) EMIs, ordered by oldest first
 		var pendingEMIs []models.EMISchedule
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Where("loan_id = ? AND status = ?", loanID, "PENDING").
+			Where("loan_id = ? AND status IN ?", loanID, []string{"PENDING", "OVERDUE"}).
 			Order("installment_no asc").Find(&pendingEMIs).Error; err != nil {
 			return err
 		}
@@ -71,7 +72,9 @@ func (r *paymentRepositoryImpl) ExecuteRepaymentTx(loanID uuid.UUID, userID uuid
 
 			if remainingAmount >= pendingEMIs[i].EMI {
 				// The user paid enough to completely clear this EMI month
+				now := time.Now()
 				pendingEMIs[i].Status = "PAID"
+				pendingEMIs[i].PaidDate = &now
 				remainingAmount -= pendingEMIs[i].EMI
 			} else {
 				// The user paid a CUSTOM partial amount. 
@@ -88,7 +91,7 @@ func (r *paymentRepositoryImpl) ExecuteRepaymentTx(loanID uuid.UUID, userID uuid
 
 		// 6. Did they pay off the Entire Loan?
 		var remainingPending int64
-		tx.Model(&models.EMISchedule{}).Where("loan_id = ? AND status = ?", loanID, "PENDING").Count(&remainingPending)
+		tx.Model(&models.EMISchedule{}).Where("loan_id = ? AND status IN ?", loanID, []string{"PENDING", "OVERDUE"}).Count(&remainingPending)
 
 		// If 0 EMIs are pending, the loan is officially over!
 		if remainingPending == 0 {
